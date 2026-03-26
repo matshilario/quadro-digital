@@ -6,9 +6,11 @@ interface HistoryState {
   maxSize: number;
   canUndo: boolean;
   canRedo: boolean;
+  isRestoring: boolean;
   pushState: (state: string) => void;
   undo: () => string | null;
   redo: () => string | null;
+  setRestoring: (value: boolean) => void;
   clear: () => void;
 }
 
@@ -18,11 +20,14 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   maxSize: 50,
   canUndo: false,
   canRedo: false,
+  isRestoring: false,
   pushState: (state) => {
-    const { undoStack, maxSize } = get();
+    const { undoStack, maxSize, isRestoring } = get();
+    // Block saves during undo/redo restoration
+    if (isRestoring) return;
     const newStack = [...undoStack, state];
     if (newStack.length > maxSize) newStack.shift();
-    set({ undoStack: newStack, redoStack: [], canUndo: true, canRedo: false });
+    set({ undoStack: newStack, redoStack: [], canUndo: newStack.length > 1, canRedo: false });
   },
   undo: () => {
     const { undoStack, redoStack } = get();
@@ -49,5 +54,6 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     });
     return next;
   },
+  setRestoring: (value) => set({ isRestoring: value }),
   clear: () => set({ undoStack: [], redoStack: [], canUndo: false, canRedo: false }),
 }));

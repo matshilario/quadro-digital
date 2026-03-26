@@ -25,9 +25,16 @@ export class TextTool implements CanvasTool {
     });
 
     this.handler = (e: fabric.TPointerEventInfo) => {
-      const target = canvas.findTarget(e.e);
-      if (target && target instanceof fabric.IText) {
+      // Check if clicking on an existing IText that's being edited
+      const active = canvas.getActiveObject();
+      if (active && active instanceof fabric.IText && (active as any).isEditing) {
         return;
+      }
+      // Exit editing on previous text if any
+      if (active && active instanceof fabric.IText) {
+        active.exitEditing();
+        active.selectable = false;
+        active.evented = false;
       }
       const pointer = canvas.getScenePoint(e.e);
       const text = new fabric.IText('', {

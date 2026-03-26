@@ -10,8 +10,10 @@ export function useHistory(canvasRef: React.RefObject<fabric.Canvas | null>) {
     if (!canvas) return;
     const state = useHistoryStore.getState().undo();
     if (state) {
+      useHistoryStore.getState().setRestoring(true);
       canvas.loadFromJSON(JSON.parse(state)).then(() => {
         canvas.requestRenderAll();
+        useHistoryStore.getState().setRestoring(false);
       });
     }
   }, [canvasRef]);
@@ -21,8 +23,10 @@ export function useHistory(canvasRef: React.RefObject<fabric.Canvas | null>) {
     if (!canvas) return;
     const state = useHistoryStore.getState().redo();
     if (state) {
+      useHistoryStore.getState().setRestoring(true);
       canvas.loadFromJSON(JSON.parse(state)).then(() => {
         canvas.requestRenderAll();
+        useHistoryStore.getState().setRestoring(false);
       });
     }
   }, [canvasRef]);

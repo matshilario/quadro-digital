@@ -7,6 +7,10 @@ export class ShapeTool implements CanvasTool {
   private fillColor = 'transparent';
   private strokeWidth = 3;
   private isDrawing = false;
+  private isDragging = false;
+  private dragTarget: fabric.FabricObject | null = null;
+  private dragOffsetX = 0;
+  private dragOffsetY = 0;
   private startX = 0;
   private startY = 0;
   private currentShape: fabric.FabricObject | null = null;
@@ -22,6 +26,20 @@ export class ShapeTool implements CanvasTool {
     this.strokeWidth = strokeWidth;
   }
 
+  private findObjectAt(canvas: fabric.Canvas, e: MouseEvent): fabric.FabricObject | null {
+    const pointer = canvas.getScenePoint(e);
+    const objects = canvas.getObjects();
+    // Iterate in reverse (top-most first)
+    for (let i = objects.length - 1; i >= 0; i--) {
+      const obj = objects[i];
+      if (obj === this.currentShape) continue;
+      if (obj.containsPoint(pointer)) {
+        return obj;
+      }
+    }
+    return null;
+  }
+
   activate(canvas: fabric.Canvas) {
     canvas.isDrawingMode = false;
     canvas.selection = false;
@@ -35,6 +53,19 @@ export class ShapeTool implements CanvasTool {
 
     this.mouseDownHandler = (e: fabric.TPointerEventInfo) => {
       const pointer = canvas.getScenePoint(e.e);
+      const target = this.findObjectAt(canvas, e.e as MouseEvent);
+
+      if (target) {
+        // Start dragging existing object
+        this.isDragging = true;
+        this.dragTarget = target;
+        this.dragOffsetX = pointer.x - (target.left || 0);
+        this.dragOffsetY = pointer.y - (target.top || 0);
+        canvas.defaultCursor = 'grabbing';
+        return;
+      }
+
+      // Start creating new shape
       this.isDrawing = true;
       this.startX = pointer.x;
       this.startY = pointer.y;
@@ -45,17 +76,52 @@ export class ShapeTool implements CanvasTool {
     };
 
     this.mouseMoveHandler = (e: fabric.TPointerEventInfo) => {
-      if (!this.isDrawing || !this.currentShape) return;
       const pointer = canvas.getScenePoint(e.e);
-      this.updateShape(pointer.x, pointer.y);
-      canvas.requestRenderAll();
+
+      // Dragging existing object
+      if (this.isDragging && this.dragTarget) {
+        this.dragTarget.set({
+          left: pointer.x - this.dragOffsetX,
+          top: pointer.y - this.dragOffsetY,
+        });
+        this.dragTarget.setCoords();
+        canvas.requestRenderAll();
+        return;
+      }
+
+      // Drawing new shape
+      if (this.isDrawing && this.currentShape) {
+        this.updateShape(pointer.x, pointer.y);
+        canvas.requestRenderAll();
+        return;
+      }
+
+      // Hover: change cursor when over an existing object
+      const target = this.findObjectAt(canvas, e.e as MouseEvent);
+      if (target) {
+        canvas.defaultCursor = 'grab';
+        (canvas as any).upperCanvasEl.style.cursor = 'grab';
+      } else {
+        canvas.defaultCursor = 'crosshair';
+        (canvas as any).upperCanvasEl.style.cursor = 'crosshair';
+      }
     };
 
     this.mouseUpHandler = () => {
+      if (this.isDragging && this.dragTarget) {
+        this.dragTarget.setCoords();
+        this.isDragging = false;
+        this.dragTarget = null;
+        canvas.defaultCursor = 'crosshair';
+        return;
+      }
+
       if (!this.isDrawing) return;
       this.isDrawing = false;
       if (this.currentShape) {
         this.currentShape.setCoords();
+        this.currentShape.selectable = false;
+        this.currentShape.evented = false;
       }
       this.currentShape = null;
     };
@@ -72,6 +138,8 @@ export class ShapeTool implements CanvasTool {
     this.mouseDownHandler = null;
     this.mouseMoveHandler = null;
     this.mouseUpHandler = null;
+    this.isDragging = false;
+    this.dragTarget = null;
     canvas.defaultCursor = 'default';
     canvas.hoverCursor = 'move';
     canvas.forEachObject((obj) => {

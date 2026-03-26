@@ -7,10 +7,15 @@ import Toolbar from '../toolbar/Toolbar';
 import TopBar from '../topbar/TopBar';
 import ImageUploadPanel from '../panels/ImageUploadPanel';
 import EquationPanel from '../panels/EquationPanel';
+import CardBar from '../cards/CardBar';
+import CardPiP from '../cards/CardPiP';
+import CardGridView from '../cards/CardGridView';
 import { useHistory } from '@/hooks/useHistory';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { useUIStore } from '@/stores/useUIStore';
 import { useToolStore } from '@/stores/useToolStore';
+import { useCardStore } from '@/stores/useCardStore';
+import { useHistoryStore } from '@/stores/useHistoryStore';
 import { ToolType } from '@/types/tools';
 import { ImageTool } from '@/lib/fabric/tools/ImageTool';
 import { exportAsPNG, exportAsPDF } from '@/lib/fabric/canvasExporter';
@@ -21,9 +26,89 @@ export default function WhiteboardEditor() {
   const { undo, redo } = useHistory(canvasRef);
   const { theme, isEquationPanelOpen, setEquationPanelOpen, isImagePanelOpen, setImagePanelOpen } = useUIStore();
   const setTool = useToolStore((s) => s.setTool);
+  const { activeCardId, isGridView, setGridView, updateCardCanvas, updateCardThumbnail, setActiveCard, cards } = useCardStore();
 
   const [title, setTitle] = useState('Novo Quadro');
   const [editingEquationLatex, setEditingEquationLatex] = useState('');
+  const switchingRef = useRef(false);
+
+  // Save current card's canvas state
+  const saveCurrentCard = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || switchingRef.current) return;
+    const json = JSON.stringify(canvas.toJSON());
+    updateCardCanvas(activeCardId, json);
+    // Generate thumbnail
+    try {
+      const thumb = canvas.toDataURL({ format: 'png', quality: 0.3, multiplier: 0.2 });
+      updateCardThumbnail(activeCardId, thumb);
+    } catch {
+      // ignore thumbnail errors
+    }
+  }, [activeCardId, updateCardCanvas, updateCardThumbnail]);
+
+  // Auto-save current card periodically
+  useEffect(() => {
+    const interval = setInterval(saveCurrentCard, 2000);
+    return () => clearInterval(interval);
+  }, [saveCurrentCard]);
+
+  // Switch card handler
+  const handleSwitchCard = useCallback((newCardId: string) => {
+    const canvas = canvasRef.current;
+    if (!canvas || newCardId === activeCardId) return;
+
+    switchingRef.current = true;
+
+    // Save current card
+    const currentJson = JSON.stringify(canvas.toJSON());
+    updateCardCanvas(activeCardId, currentJson);
+    try {
+      const thumb = canvas.toDataURL({ format: 'png', quality: 0.3, multiplier: 0.2 });
+      updateCardThumbnail(activeCardId, thumb);
+    } catch { /* ignore */ }
+
+    // Load new card
+    setActiveCard(newCardId);
+    const newCard = useCardStore.getState().cards.find((c) => c.id === newCardId);
+    const jsonToLoad = newCard?.canvasJson || '{}';
+
+    if (jsonToLoad && jsonToLoad !== '{}') {
+      canvas.loadFromJSON(JSON.parse(jsonToLoad)).then(() => {
+        canvas.requestRenderAll();
+        switchingRef.current = false;
+        // Reset history for the new card
+        useHistoryStore.getState().clear();
+        useHistoryStore.getState().pushState(JSON.stringify(canvas.toJSON()));
+      });
+    } else {
+      canvas.clear();
+      canvas.backgroundColor = theme === 'dark' ? '#1a1a2e' : '#ffffff';
+      canvas.requestRenderAll();
+      switchingRef.current = false;
+      useHistoryStore.getState().clear();
+      useHistoryStore.getState().pushState(JSON.stringify(canvas.toJSON()));
+    }
+  }, [activeCardId, setActiveCard, updateCardCanvas, updateCardThumbnail, theme]);
+
+  // Keyboard shortcuts for card navigation
+  useEffect(() => {
+    const handleCardNav = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const cardsList = useCardStore.getState().cards;
+      const currentIdx = cardsList.findIndex((c) => c.id === activeCardId);
+
+      if (e.key === 'ArrowRight' && currentIdx < cardsList.length - 1) {
+        e.preventDefault();
+        handleSwitchCard(cardsList[currentIdx + 1].id);
+      } else if (e.key === 'ArrowLeft' && currentIdx > 0) {
+        e.preventDefault();
+        handleSwitchCard(cardsList[currentIdx - 1].id);
+      }
+    };
+    window.addEventListener('keydown', handleCardNav);
+    return () => window.removeEventListener('keydown', handleCardNav);
+  }, [activeCardId, handleSwitchCard]);
 
   // Keyboard shortcuts
   useKeyboardShortcuts({
@@ -40,7 +125,6 @@ export default function WhiteboardEditor() {
     } else {
       root.classList.remove('dark');
     }
-    // Update canvas background
     const canvas = canvasRef.current;
     if (canvas) {
       canvas.backgroundColor = theme === 'dark' ? '#1a1a2e' : '#ffffff';
@@ -120,7 +204,22 @@ export default function WhiteboardEditor() {
           }}
         />
         <FabricCanvas canvasRef={canvasRef} />
+        <CardPiP />
       </div>
+
+      {/* Card navigation bar */}
+      <CardBar
+        onSwitchCard={handleSwitchCard}
+        onGridToggle={() => setGridView(!isGridView)}
+      />
+
+      {/* Grid overview */}
+      {isGridView && (
+        <CardGridView
+          onSelectCard={handleSwitchCard}
+          onClose={() => setGridView(false)}
+        />
+      )}
 
       {/* Panels */}
       <ImageUploadPanel
