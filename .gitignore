@@ -1,0 +1,31 @@
+# Dependencies
+frontend/node_modules/
+backend/venv/
+__pycache__/
+*.pyc
+
+# Build
+frontend/.next/
+frontend/out/
+
+# Database
+*.db
+
+# Uploads
+backend/uploads/images/*
+backend/uploads/exports/*
+!backend/uploads/.gitkeep
+
+# Environment
+.env
+.env.local
+backend/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db

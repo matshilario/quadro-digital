@@ -1,0 +1,163 @@
+import * as fabric from 'fabric';
+import { ShapeType, type CanvasTool } from '@/types/tools';
+
+export class ShapeTool implements CanvasTool {
+  private shapeType: ShapeType = ShapeType.RECTANGLE;
+  private strokeColor = '#000000';
+  private fillColor = 'transparent';
+  private strokeWidth = 3;
+  private isDrawing = false;
+  private startX = 0;
+  private startY = 0;
+  private currentShape: fabric.FabricObject | null = null;
+
+  private mouseDownHandler: ((e: fabric.TPointerEventInfo) => void) | null = null;
+  private mouseMoveHandler: ((e: fabric.TPointerEventInfo) => void) | null = null;
+  private mouseUpHandler: (() => void) | null = null;
+
+  configure(shapeType: ShapeType, strokeColor: string, fillColor: string, strokeWidth: number) {
+    this.shapeType = shapeType;
+    this.strokeColor = strokeColor;
+    this.fillColor = fillColor;
+    this.strokeWidth = strokeWidth;
+  }
+
+  activate(canvas: fabric.Canvas) {
+    canvas.isDrawingMode = false;
+    canvas.selection = false;
+    canvas.defaultCursor = 'crosshair';
+    canvas.hoverCursor = 'crosshair';
+
+    canvas.forEachObject((obj) => {
+      obj.selectable = false;
+      obj.evented = false;
+    });
+
+    this.mouseDownHandler = (e: fabric.TPointerEventInfo) => {
+      const pointer = canvas.getScenePoint(e.e);
+      this.isDrawing = true;
+      this.startX = pointer.x;
+      this.startY = pointer.y;
+      this.currentShape = this.createShape(pointer.x, pointer.y);
+      if (this.currentShape) {
+        canvas.add(this.currentShape);
+      }
+    };
+
+    this.mouseMoveHandler = (e: fabric.TPointerEventInfo) => {
+      if (!this.isDrawing || !this.currentShape) return;
+      const pointer = canvas.getScenePoint(e.e);
+      this.updateShape(pointer.x, pointer.y);
+      canvas.requestRenderAll();
+    };
+
+    this.mouseUpHandler = () => {
+      if (!this.isDrawing) return;
+      this.isDrawing = false;
+      if (this.currentShape) {
+        this.currentShape.setCoords();
+      }
+      this.currentShape = null;
+    };
+
+    canvas.on('mouse:down', this.mouseDownHandler);
+    canvas.on('mouse:move', this.mouseMoveHandler);
+    canvas.on('mouse:up', this.mouseUpHandler);
+  }
+
+  deactivate(canvas: fabric.Canvas) {
+    if (this.mouseDownHandler) canvas.off('mouse:down', this.mouseDownHandler);
+    if (this.mouseMoveHandler) canvas.off('mouse:move', this.mouseMoveHandler);
+    if (this.mouseUpHandler) canvas.off('mouse:up', this.mouseUpHandler);
+    this.mouseDownHandler = null;
+    this.mouseMoveHandler = null;
+    this.mouseUpHandler = null;
+    canvas.defaultCursor = 'default';
+    canvas.hoverCursor = 'move';
+    canvas.forEachObject((obj) => {
+      obj.selectable = true;
+      obj.evented = true;
+    });
+  }
+
+  private createShape(x: number, y: number): fabric.FabricObject | null {
+    const opts = {
+      left: x,
+      top: y,
+      stroke: this.strokeColor,
+      fill: this.fillColor,
+      strokeWidth: this.strokeWidth,
+      strokeUniform: true,
+    };
+
+    switch (this.shapeType) {
+      case ShapeType.RECTANGLE:
+        return new fabric.Rect({ ...opts, width: 1, height: 1 });
+      case ShapeType.CIRCLE:
+        return new fabric.Ellipse({ ...opts, rx: 1, ry: 1 });
+      case ShapeType.TRIANGLE:
+        return new fabric.Triangle({ ...opts, width: 1, height: 1 });
+      case ShapeType.LINE:
+        return new fabric.Line([x, y, x, y], {
+          stroke: this.strokeColor,
+          strokeWidth: this.strokeWidth,
+          strokeUniform: true,
+        });
+      case ShapeType.ARROW:
+        return new fabric.Line([x, y, x, y], {
+          stroke: this.strokeColor,
+          strokeWidth: this.strokeWidth,
+          strokeUniform: true,
+        });
+      default:
+        return null;
+    }
+  }
+
+  private updateShape(x: number, y: number) {
+    if (!this.currentShape) return;
+
+    switch (this.shapeType) {
+      case ShapeType.RECTANGLE: {
+        const rect = this.currentShape as fabric.Rect;
+        const width = Math.abs(x - this.startX);
+        const height = Math.abs(y - this.startY);
+        rect.set({
+          left: Math.min(this.startX, x),
+          top: Math.min(this.startY, y),
+          width,
+          height,
+        });
+        break;
+      }
+      case ShapeType.CIRCLE: {
+        const ellipse = this.currentShape as fabric.Ellipse;
+        const rx = Math.abs(x - this.startX) / 2;
+        const ry = Math.abs(y - this.startY) / 2;
+        ellipse.set({
+          left: Math.min(this.startX, x),
+          top: Math.min(this.startY, y),
+          rx,
+          ry,
+        });
+        break;
+      }
+      case ShapeType.TRIANGLE: {
+        const tri = this.currentShape as fabric.Triangle;
+        tri.set({
+          left: Math.min(this.startX, x),
+          top: Math.min(this.startY, y),
+          width: Math.abs(x - this.startX),
+          height: Math.abs(y - this.startY),
+        });
+        break;
+      }
+      case ShapeType.LINE:
+      case ShapeType.ARROW: {
+        const line = this.currentShape as fabric.Line;
+        line.set({ x2: x, y2: y });
+        break;
+      }
+    }
+  }
+}
