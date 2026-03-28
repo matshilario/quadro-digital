@@ -16,6 +16,7 @@ export class EraserTool implements CanvasTool {
     });
 
     this.handler = (e: fabric.TPointerEventInfo) => {
+      if ((e.e as MouseEvent).button === 2) return;
       const result = canvas.findTarget(e.e);
       const target = result && 'target' in result ? (result as any).target : result;
       if (target && target instanceof fabric.FabricObject) {

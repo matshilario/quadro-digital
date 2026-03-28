@@ -9,14 +9,15 @@ export function useCanvasZoom(canvasRef: React.RefObject<fabric.Canvas | null>) 
   const isPanning = useRef(false);
   const lastPosX = useRef(0);
   const lastPosY = useRef(0);
-  const spacePressed = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    // Ctrl + scroll wheel = zoom
     const handleWheel = (opt: fabric.TPointerEventInfo<WheelEvent>) => {
       const e = opt.e;
+      if (!e.ctrlKey) return;
       e.preventDefault();
       e.stopPropagation();
 
@@ -30,73 +31,54 @@ export function useCanvasZoom(canvasRef: React.RefObject<fabric.Canvas | null>) 
       useUIStore.getState().setZoomLevel(zoom);
     };
 
-    canvas.on('mouse:wheel', handleWheel);
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !spacePressed.current) {
-        spacePressed.current = true;
-        if (canvas) {
-          canvas.defaultCursor = 'grab';
-          canvas.hoverCursor = 'grab';
-        }
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') {
-        spacePressed.current = false;
-        isPanning.current = false;
-        if (canvas) {
-          canvas.defaultCursor = 'default';
-          canvas.hoverCursor = 'move';
-        }
-      }
-    };
-
-    const handleMouseDown = (opt: fabric.TPointerEventInfo) => {
-      if (spacePressed.current) {
+    // Right-click pan — use mouse:down:before to intercept before tools
+    const handleMouseDownBefore = (opt: fabric.TPointerEventInfo) => {
+      const e = opt.e as MouseEvent;
+      if (e.button === 2) {
         isPanning.current = true;
-        canvas.defaultCursor = 'grabbing';
-        const e = opt.e as MouseEvent;
+        lastPosX.current = e.clientX;
+        lastPosY.current = e.clientY;
+        // Prevent fabric from processing this event further
+        (opt as any).e.stopPropagation?.();
+      }
+    };
+
+    const handleMouseMove = (opt: fabric.TPointerEventInfo) => {
+      if (!isPanning.current) return;
+      const e = opt.e as MouseEvent;
+      const vpt = canvas.viewportTransform;
+      if (vpt) {
+        vpt[4] += e.clientX - lastPosX.current;
+        vpt[5] += e.clientY - lastPosY.current;
+        canvas.requestRenderAll();
         lastPosX.current = e.clientX;
         lastPosY.current = e.clientY;
       }
     };
 
-    const handleMouseMove = (opt: fabric.TPointerEventInfo) => {
-      if (isPanning.current) {
-        const e = opt.e as MouseEvent;
-        const vpt = canvas.viewportTransform;
-        if (vpt) {
-          vpt[4] += e.clientX - lastPosX.current;
-          vpt[5] += e.clientY - lastPosY.current;
-          canvas.requestRenderAll();
-          lastPosX.current = e.clientX;
-          lastPosY.current = e.clientY;
-        }
+    const handleMouseUp = (opt: fabric.TPointerEventInfo) => {
+      const e = opt.e as MouseEvent;
+      if (e.button === 2 || isPanning.current) {
+        isPanning.current = false;
       }
     };
 
-    const handleMouseUp = () => {
-      isPanning.current = false;
-      if (spacePressed.current) {
-        canvas.defaultCursor = 'grab';
-      }
-    };
+    // Disable context menu on canvas so right-click works for pan
+    const upperCanvas = (canvas as any).upperCanvasEl as HTMLElement;
+    const disableContextMenu = (e: Event) => e.preventDefault();
+    upperCanvas.addEventListener('contextmenu', disableContextMenu);
 
-    canvas.on('mouse:down', handleMouseDown);
+    canvas.on('mouse:wheel', handleWheel);
+    canvas.on('mouse:down:before', handleMouseDownBefore);
     canvas.on('mouse:move', handleMouseMove);
     canvas.on('mouse:up', handleMouseUp);
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
 
     return () => {
       canvas.off('mouse:wheel', handleWheel);
-      canvas.off('mouse:down', handleMouseDown);
+      canvas.off('mouse:down:before', handleMouseDownBefore);
       canvas.off('mouse:move', handleMouseMove);
       canvas.off('mouse:up', handleMouseUp);
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      upperCanvas.removeEventListener('contextmenu', disableContextMenu);
     };
   }, [canvasRef]);
 }

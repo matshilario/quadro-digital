@@ -17,7 +17,7 @@ export class ShapeTool implements CanvasTool {
 
   private mouseDownHandler: ((e: fabric.TPointerEventInfo) => void) | null = null;
   private mouseMoveHandler: ((e: fabric.TPointerEventInfo) => void) | null = null;
-  private mouseUpHandler: (() => void) | null = null;
+  private mouseUpHandler: ((e: fabric.TPointerEventInfo) => void) | null = null;
 
   configure(shapeType: ShapeType, strokeColor: string, fillColor: string, strokeWidth: number) {
     this.shapeType = shapeType;
@@ -52,6 +52,7 @@ export class ShapeTool implements CanvasTool {
     });
 
     this.mouseDownHandler = (e: fabric.TPointerEventInfo) => {
+      if ((e.e as MouseEvent).button === 2) return;
       const pointer = canvas.getScenePoint(e.e);
       const target = this.findObjectAt(canvas, e.e as MouseEvent);
 
@@ -76,6 +77,7 @@ export class ShapeTool implements CanvasTool {
     };
 
     this.mouseMoveHandler = (e: fabric.TPointerEventInfo) => {
+      if ((e.e as MouseEvent).buttons === 2) return; // right-click held = pan
       const pointer = canvas.getScenePoint(e.e);
 
       // Dragging existing object
@@ -107,7 +109,8 @@ export class ShapeTool implements CanvasTool {
       }
     };
 
-    this.mouseUpHandler = () => {
+    this.mouseUpHandler = (e: fabric.TPointerEventInfo) => {
+      if ((e.e as MouseEvent).button === 2) return;
       if (this.isDragging && this.dragTarget) {
         this.dragTarget.setCoords();
         this.isDragging = false;
@@ -138,6 +141,8 @@ export class ShapeTool implements CanvasTool {
     this.mouseDownHandler = null;
     this.mouseMoveHandler = null;
     this.mouseUpHandler = null;
+    this.isDrawing = false;
+    this.currentShape = null;
     this.isDragging = false;
     this.dragTarget = null;
     canvas.defaultCursor = 'default';

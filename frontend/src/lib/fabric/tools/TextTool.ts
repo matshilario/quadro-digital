@@ -25,6 +25,7 @@ export class TextTool implements CanvasTool {
     });
 
     this.handler = (e: fabric.TPointerEventInfo) => {
+      if ((e.e as MouseEvent).button === 2) return;
       // Check if clicking on an existing IText that's being edited
       const active = canvas.getActiveObject();
       if (active && active instanceof fabric.IText && (active as any).isEditing) {

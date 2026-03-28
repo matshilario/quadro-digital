@@ -24,8 +24,8 @@ export function useCanvasTool(canvasRef: React.RefObject<fabric.Canvas | null>) 
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Deactivate previous tool
-    if (prevToolRef.current !== null && prevToolRef.current !== activeTool) {
+    // Deactivate previous tool (always deactivate, even if same tool, to avoid duplicate listeners)
+    if (prevToolRef.current !== null) {
       const prevTool = getToolInstance(prevToolRef.current);
       prevTool.deactivate(canvas);
     }
